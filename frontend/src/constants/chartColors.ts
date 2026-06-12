@@ -17,6 +17,7 @@ export const costTypeColors: Record<CostType, string> = {
   [CostType.Labor]: '#15925f',
   [CostType.Maintenance]: '#dc2626',
   [CostType.Insurance]: '#7c3aed',
+  [CostType.Compensation]: '#d97706',
   [CostType.Other]: '#64748b',
 };
 

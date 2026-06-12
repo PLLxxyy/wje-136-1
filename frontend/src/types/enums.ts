@@ -32,6 +32,7 @@ export enum CostType {
   Labor = 'Labor',
   Maintenance = 'Maintenance',
   Insurance = 'Insurance',
+  Compensation = 'Compensation',
   Other = 'Other',
 }
 
@@ -82,5 +83,6 @@ export const COST_TYPE_LABELS: Record<CostType, string> = {
   [CostType.Labor]: '人工',
   [CostType.Maintenance]: '维修',
   [CostType.Insurance]: '保险',
+  [CostType.Compensation]: '补偿',
   [CostType.Other]: '其他',
 };

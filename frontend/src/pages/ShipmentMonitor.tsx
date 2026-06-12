@@ -1,10 +1,12 @@
-import { MapPin } from 'lucide-react';
+import { AlertTriangle, MapPin, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EmptyState, StatusBadge, Timeline } from '../components/common';
 import { useFilters } from '../hooks/useFilters';
+import { useCostStore } from '../stores/costStore';
+import { useFleetStore } from '../stores/fleetStore';
 import { useShipmentStore } from '../stores/shipmentStore';
-import { Shipment, TrackingEvent } from '../types';
-import { SHIPMENT_STATUS_LABELS, TRANSPORT_MODE_LABELS, ShipmentStatus } from '../types/enums';
+import { CostEntry, Shipment, TrackingEvent } from '../types';
+import { CostType, SHIPMENT_STATUS_LABELS, TRANSPORT_MODE_LABELS, ShipmentStatus } from '../types/enums';
 import { formatDateTime } from '../utils/date';
 import { formatWeight } from '../utils/formatWeight';
 
@@ -23,6 +25,8 @@ export function ShipmentMonitor() {
   const selectedEvents = trackingEvents
     .filter((event) => event.shipmentId === selected?.id)
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  const [exceptionTarget, setExceptionTarget] = useState<Shipment>();
 
   return (
     <div className="space-y-6" data-page="shipments">
@@ -78,8 +82,15 @@ export function ShipmentMonitor() {
           </div>
         </article>
 
-        <ShipmentDetail shipment={selected} events={selectedEvents} />
+        <ShipmentDetail shipment={selected} events={selectedEvents} onHandleException={setExceptionTarget} />
       </section>
+
+      {exceptionTarget ? (
+        <ExceptionHandleModal
+          shipment={exceptionTarget}
+          onClose={() => setExceptionTarget(undefined)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -92,10 +103,122 @@ function FilterButton({ active, label, onClick }: { active: boolean; label: stri
   );
 }
 
-function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: TrackingEvent[] }) {
+function ExceptionHandleModal({ shipment, onClose }: { shipment: Shipment; onClose: () => void }) {
+  const handleException = useShipmentStore((s) => s.handleException);
+  const releaseVehicleByShipment = useFleetStore((s) => s.releaseVehicleByShipment);
+  const addCostEntry = useCostStore((s) => s.addCostEntry);
+
+  const [reason, setReason] = useState('');
+  const [amount, setAmount] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim() || !amount || Number(amount) <= 0) return;
+
+    setSubmitting(true);
+
+    const compensationAmount = Number(amount);
+    const { vehiclePlateNo } = handleException({
+      shipmentId: shipment.id,
+      reason: reason.trim(),
+      compensationAmount,
+    });
+
+    releaseVehicleByShipment(shipment.id);
+
+    const costEntry: CostEntry = {
+      id: `COST-${shipment.id}-comp-${Date.now()}`,
+      shipmentId: shipment.id,
+      type: CostType.Compensation,
+      amount: compensationAmount,
+      date: new Date().toISOString(),
+      note: `${reason.trim()}${vehiclePlateNo ? ` (车辆: ${vehiclePlateNo})` : ''}`,
+    };
+    addCostEntry(costEntry);
+
+    onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div className="panel w-full max-w-md p-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-amber-500" />
+            <h2 className="text-lg font-semibold text-strong">异常处理登记</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} type="button">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="mt-2 text-sm text-muted">
+          运单 <strong className="text-strong">{shipment.waybillNo}</strong> · {shipment.cargoName}
+        </p>
+
+        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-strong" htmlFor="exception-reason">
+              异常原因
+            </label>
+            <textarea
+              className="w-full rounded-lg border border-line bg-panel-muted p-3 text-sm text-body outline-none focus:border-accent"
+              id="exception-reason"
+              maxLength={200}
+              placeholder="描述异常原因及处理方案…"
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-strong" htmlFor="compensation-amount">
+              补偿金额（元）
+            </label>
+            <input
+              className="w-full rounded-lg border border-line bg-panel-muted p-3 text-sm text-body outline-none focus:border-accent"
+              id="compensation-amount"
+              min="0.01"
+              placeholder="0.00"
+              step="0.01"
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              className="rounded-lg border border-line bg-panel px-4 py-2 text-sm font-semibold text-body"
+              disabled={submitting}
+              onClick={onClose}
+              type="button"
+            >
+              取消
+            </button>
+            <button
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={!reason.trim() || !amount || Number(amount) <= 0 || submitting}
+              type="submit"
+            >
+              {submitting ? '提交中…' : '确认登记'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ShipmentDetail({ shipment, events, onHandleException }: { shipment?: Shipment; events: TrackingEvent[]; onHandleException: (shipment: Shipment) => void }) {
   if (!shipment) {
     return <EmptyState title="暂无运单" description="模拟数据加载后会展示运单详情。" />;
   }
+
+  const isExceptionUnhandled = shipment.status === ShipmentStatus.Exception && !shipment.exceptionHandledAt;
+  const isExceptionHandled = !!shipment.exceptionHandledAt;
 
   return (
     <aside className="panel p-5">
@@ -113,6 +236,35 @@ function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: Tra
         <p><span className="text-muted">体积：</span>{shipment.volumeM3} m³</p>
         <p><span className="text-muted">发货仓：</span>{shipment.originWarehouseId}</p>
       </div>
+
+      {isExceptionUnhandled ? (
+        <div className="mt-4 rounded-lg border border-amber-400/40 bg-amber-50 p-4 dark:bg-amber-900/20">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-4 w-4" />
+              该运单存在异常，尚未处理
+            </div>
+            <button
+              className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+              onClick={() => onHandleException(shipment)}
+              type="button"
+            >
+              登记处理
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {isExceptionHandled ? (
+        <div className="mt-4 rounded-lg border border-line bg-panel-muted p-4 text-sm">
+          <p className="mb-2 font-semibold text-strong">异常处理记录</p>
+          <div className="grid gap-2 md:grid-cols-2">
+            <p><span className="text-muted">原因：</span>{shipment.exceptionReason}</p>
+            <p><span className="text-muted">补偿金额：</span>¥{(shipment.compensationAmount ?? 0).toLocaleString('zh-CN')}</p>
+            <p><span className="text-muted">处理时间：</span>{formatDateTime(shipment.exceptionHandledAt!)}</p>
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-5 rounded-lg border border-line bg-map p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-strong">

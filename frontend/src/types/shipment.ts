@@ -20,4 +20,7 @@ export interface Shipment {
   actualArrivalTime?: string;
   carrier: string;
   currentLocation: GeoPoint;
+  exceptionReason?: string;
+  compensationAmount?: number;
+  exceptionHandledAt?: string;
 }

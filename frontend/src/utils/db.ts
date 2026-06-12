@@ -55,3 +55,27 @@ export async function persistSnapshot(snapshot: {
     };
   }
 }
+
+export async function readSnapshot(): Promise<{
+  shipments: Shipment[];
+  warehouses: WarehouseCapacity[];
+  fleet: FleetVehicle[];
+  costs: CostEntry[];
+  trackingEvents: TrackingEvent[];
+} | null> {
+  try {
+    const [shipments, warehouses, fleet, costs, trackingEvents] = await Promise.all([
+      db.shipments.toArray(),
+      db.warehouses.toArray(),
+      db.fleet.toArray(),
+      db.costs.toArray(),
+      db.trackingEvents.toArray(),
+    ]);
+    if (shipments.length === 0 || warehouses.length === 0 || fleet.length === 0 || costs.length === 0) {
+      return null;
+    }
+    return { shipments, warehouses, fleet, costs, trackingEvents };
+  } catch {
+    return null;
+  }
+}

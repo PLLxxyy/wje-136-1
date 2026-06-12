@@ -103,8 +103,32 @@ function buildFleet(shipments: Shipment[]): FleetVehicle[] {
   const vehicleTypes = [VehicleType.HeavyTruck, VehicleType.MediumTruck, VehicleType.ColdChain, VehicleType.LightTruck];
   const statusList = [VehicleStatus.OnRoute, VehicleStatus.OnRoute, VehicleStatus.Idle, VehicleStatus.Maintenance];
 
+  const exceptionShipments = shipments.filter((s) => s.status === ShipmentStatus.Exception);
+  const inTransitShipments = shipments.filter((s) => s.status === ShipmentStatus.InTransit);
+  const vehicleCount = plates.length;
+  const slotSize = Math.ceil(vehicleCount / 2);
+  const assignedShipmentIds = new Set<string>();
+  const vehicleToShipment = new Map<number, Shipment>();
+
+  for (let i = 0; i < exceptionShipments.length && i < slotSize; i += 1) {
+    vehicleToShipment.set(i, exceptionShipments[i]);
+    assignedShipmentIds.add(exceptionShipments[i].id);
+  }
+
+  let inTransitCursor = 0;
+  for (let v = exceptionShipments.length; v < vehicleCount; v += 1) {
+    while (inTransitCursor < inTransitShipments.length && assignedShipmentIds.has(inTransitShipments[inTransitCursor].id)) {
+      inTransitCursor += 1;
+    }
+    if (inTransitCursor < inTransitShipments.length) {
+      vehicleToShipment.set(v, inTransitShipments[inTransitCursor]);
+      assignedShipmentIds.add(inTransitShipments[inTransitCursor].id);
+      inTransitCursor += 1;
+    }
+  }
+
   return plates.map((plateNo, index) => {
-    const shipment = shipments.find((item, shipmentIndex) => shipmentIndex % plates.length === index && (item.status === ShipmentStatus.InTransit || item.status === ShipmentStatus.Exception));
+    const shipment = vehicleToShipment.get(index);
     const status = shipment ? VehicleStatus.OnRoute : statusList[index % statusList.length];
     const mileageKm = 34200 + index * 4380;
 

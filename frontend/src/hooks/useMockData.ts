@@ -5,7 +5,7 @@ import { useFleetStore } from '../stores/fleetStore';
 import { useShipmentStore } from '../stores/shipmentStore';
 import { useWarehouseStore } from '../stores/warehouseStore';
 import { AppError } from '../types';
-import { persistSnapshot } from '../utils/db';
+import { persistSnapshot, readSnapshot } from '../utils/db';
 
 export function useMockData() {
   const [loading, setLoading] = useState(true);
@@ -23,15 +23,41 @@ export function useMockData() {
 
   useEffect(() => {
     let cancelled = false;
+    let persistTimer: number | undefined;
+
+    function schedulePersist() {
+      if (persistTimer != null) window.clearTimeout(persistTimer);
+      persistTimer = window.setTimeout(() => {
+        const current = {
+          shipments: useShipmentStore.getState().shipments,
+          warehouses: useWarehouseStore.getState().warehouses,
+          fleet: useFleetStore.getState().fleet,
+          costs: useCostStore.getState().costs,
+          trackingEvents: useShipmentStore.getState().trackingEvents,
+        };
+        persistSnapshot(current).catch(() => undefined);
+      }, 120);
+    }
+
+    const unsubs: Array<() => void> = [
+      useShipmentStore.subscribe(() => schedulePersist()),
+      useWarehouseStore.subscribe(() => schedulePersist()),
+      useFleetStore.subscribe(() => schedulePersist()),
+      useCostStore.subscribe(() => schedulePersist()),
+    ];
 
     async function hydrate() {
       try {
-        setShipments(snapshot.shipments);
-        setTrackingEvents(snapshot.trackingEvents);
-        setWarehouses(snapshot.warehouses);
-        setFleet(snapshot.fleet);
-        setCosts(snapshot.costs);
-        await persistSnapshot(snapshot);
+        const cached = await readSnapshot();
+        const data = cached ?? snapshot;
+
+        setShipments(data.shipments);
+        setTrackingEvents(data.trackingEvents);
+        setWarehouses(data.warehouses);
+        setFleet(data.fleet);
+        setCosts(data.costs);
+
+        if (!cached) await persistSnapshot(snapshot);
         if (!cancelled) {
           setShipmentError(undefined);
           setWarehouseError(undefined);
@@ -59,6 +85,8 @@ export function useMockData() {
 
     return () => {
       cancelled = true;
+      unsubs.forEach((u) => u());
+      if (persistTimer != null) window.clearTimeout(persistTimer);
     };
   }, [
     setCostError,

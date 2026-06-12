@@ -105,12 +105,15 @@ function FilterButton({ active, label, onClick }: { active: boolean; label: stri
 
 function ExceptionHandleModal({ shipment, onClose }: { shipment: Shipment; onClose: () => void }) {
   const handleException = useShipmentStore((s) => s.handleException);
+  const fleet = useFleetStore((s) => s.fleet);
   const releaseVehicleByShipment = useFleetStore((s) => s.releaseVehicleByShipment);
   const addCostEntry = useCostStore((s) => s.addCostEntry);
 
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const vehicle = fleet.find((v) => v.currentShipmentId === shipment.id);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -119,7 +122,7 @@ function ExceptionHandleModal({ shipment, onClose }: { shipment: Shipment; onClo
     setSubmitting(true);
 
     const compensationAmount = Number(amount);
-    const { vehiclePlateNo } = handleException({
+    handleException({
       shipmentId: shipment.id,
       reason: reason.trim(),
       compensationAmount,
@@ -133,7 +136,7 @@ function ExceptionHandleModal({ shipment, onClose }: { shipment: Shipment; onClo
       type: CostType.Compensation,
       amount: compensationAmount,
       date: new Date().toISOString(),
-      note: `${reason.trim()}${vehiclePlateNo ? ` (车辆: ${vehiclePlateNo})` : ''}`,
+      note: `${reason.trim()}${vehicle?.plateNo ? ` (车辆: ${vehicle.plateNo})` : ''}`,
     };
     addCostEntry(costEntry);
 

@@ -104,7 +104,7 @@ function buildFleet(shipments: Shipment[]): FleetVehicle[] {
   const statusList = [VehicleStatus.OnRoute, VehicleStatus.OnRoute, VehicleStatus.Idle, VehicleStatus.Maintenance];
 
   return plates.map((plateNo, index) => {
-    const shipment = shipments.find((item, shipmentIndex) => shipmentIndex % plates.length === index && item.status === ShipmentStatus.InTransit);
+    const shipment = shipments.find((item, shipmentIndex) => shipmentIndex % plates.length === index && (item.status === ShipmentStatus.InTransit || item.status === ShipmentStatus.Exception));
     const status = shipment ? VehicleStatus.OnRoute : statusList[index % statusList.length];
     const mileageKm = 34200 + index * 4380;
 
